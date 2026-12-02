@@ -215,7 +215,7 @@ fun AboutScreen(
                                 tint = Color(0xFF2563EB),
                                 title = stringResource(R.string.about_github),
                                 onClick = {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/ahmad697362-alt/blockads-android".toUri()))
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/ahmad697362-alt/Private-ad-blocker".toUri()))
                                 }
                             )
                         )
@@ -225,7 +225,7 @@ fun AboutScreen(
                                 tint = Color(0xFF7C3AED),
                                 title = stringResource(R.string.about_privacy_policy),
                                 onClick = {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/ahmad697362-alt/blockads-android#privacy".toUri()))
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/ahmad697362-alt/Private-ad-blocker#privacy".toUri()))
                                 }
                             )
                         )
@@ -235,7 +235,7 @@ fun AboutScreen(
                                 tint = Color(0xFF64748B),
                                 title = stringResource(R.string.about_licenses),
                                 onClick = {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/ahmad697362-alt/blockads-android?tab=GPL-3.0-1-ov-file".toUri()))
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, "https://www.gnu.org/licenses/gpl-3.0.html".toUri()))
                                 }
                             )
                         )

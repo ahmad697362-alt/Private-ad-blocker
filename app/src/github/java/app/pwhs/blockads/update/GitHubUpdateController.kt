@@ -250,7 +250,7 @@ class GitHubUpdateController(
 
     companion object {
         private const val RELEASES_API_URL =
-            "https://api.github.com/repos/ahmad697362-alt/blockads-android/releases?per_page=20"
+            "https://api.github.com/repos/ahmad697362-alt/Private-ad-blocker/releases?per_page=20"
         private const val AUTO_CHECK_COOLDOWN_MS = 6L * 60 * 60 * 1000L
     }
 }

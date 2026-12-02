@@ -14,8 +14,8 @@ import app.pwhs.blockads.ui.common.SupportErrorInfo
 import timber.log.Timber
 
 object SupportIntentHelper {
-    const val TELEGRAM_URL = "https://github.com/ahmad697362-alt/blockads-android"
-    const val GITHUB_ISSUES_URL = "https://github.com/ahmad697362-alt/blockads-android/issues/new"
+    const val TELEGRAM_URL = "https://github.com/ahmad697362-alt/Private-ad-blocker"
+    const val GITHUB_ISSUES_URL = "https://github.com/ahmad697362-alt/Private-ad-blocker/issues/new"
     const val SUPPORT_EMAIL = ""
 
     fun buildDiagnosticInfo(errorInfo: SupportErrorInfo): String = buildString {
