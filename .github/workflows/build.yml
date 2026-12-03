@@ -34,8 +34,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # The version comes from the tag (v1.0.1 -> 1.0.1). The version code is the run
-      # number, so every build is installable over the previous one.
+      # The version name comes from the tag (v1.0.1 -> 1.0.1). The version code is the run
+      # number + 100, so every build is installable over the previous one (the +100 keeps it
+      # above the builds that were made in the old repository). Type these two values into
+      # the update panel when you upload the APK; they are also shown on the run summary.
       - name: Work out version
         id: ver
         run: |
@@ -44,7 +46,13 @@ jobs:
           else
             echo "name=1.0.0" >> "$GITHUB_OUTPUT"
           fi
-          echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          CODE=$(( ${{ github.run_number }} + 100 ))
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Version for the update panel"
+            echo "- versionName: \`$(grep -q refs/tags/v <<< "$GITHUB_REF" && echo "${GITHUB_REF_NAME#v}" || echo 1.0.0)\`"
+            echo "- versionCode: \`$CODE\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # Same JDK setup as the upstream CI: JDK 17 builds the app, JDK 21 is only
       # needed by the unit-test toolchain.

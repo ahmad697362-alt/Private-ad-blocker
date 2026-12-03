@@ -6,11 +6,10 @@ import org.koin.dsl.module
 
 val updateModule = module {
     single<AppUpdateController> {
-        GitHubUpdateController(
+        PanelUpdateController(
             context = androidContext(),
             httpClient = get(),
             prefs = get<AppPreferences>(),
-            modulePrefix = "app-",
         )
     }
 }
