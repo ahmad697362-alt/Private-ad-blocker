@@ -41,6 +41,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # One .txt with ALL the code (every line numbered), to read or review the whole project.
+      # It is only attached to this run (Actions > open the run > Artifacts > Saaf-code-txt) and
+      # never goes into the release. It runs before the build, so you get it even when the build
+      # fails, and a problem here can never stop the APK build.
+      - name: Make code .txt
+        continue-on-error: true
+        run: bash scripts/make_code_dump.sh code-dump/Saaf-code.txt
+
+      - name: Upload code .txt
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Saaf-code-txt
+          path: code-dump/Saaf-code.txt
+          retention-days: 7
+          if-no-files-found: ignore
+
       # The version name comes from the tag (v1.0.1 -> 1.0.1). The version code is the run
       # number + 100, so every build is installable over the previous one (the +100 keeps it
       # above the builds that were made in the old repository). Type these two values into
