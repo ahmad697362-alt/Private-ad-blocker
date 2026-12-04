@@ -135,6 +135,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           NOTES: ${{ github.event.inputs.notes }}
+          NAME: ${{ steps.ver.outputs.name }}
+          CODE: ${{ steps.ver.outputs.code }}
         run: |
           mkdir -p release
           for f in app/build/outputs/apk/github/release/*.apk; do
@@ -143,5 +145,25 @@ jobs:
           ls -lh release/
           TAG="v${{ steps.ver.outputs.name }}"
           if [[ -n "$NOTES" ]]; then printf '%s\n' "$NOTES" > release/notes.txt; else git log -1 --pretty=%B > release/notes.txt; fi
-          gh release create "$TAG" release/*.apk --repo ahmad697362-alt/Saaf-releases \
+          # update.json: what the app reads to learn the newest version (see UpdateConfig).
+          TAG="$TAG" python3 - <<'PY'
+          import json, os
+          tag = os.environ["TAG"]
+          base = "https://github.com/ahmad697362-alt/Saaf-releases/releases/download/" + tag + "/"
+          apks = {}
+          for abi in ("universal", "arm64-v8a", "armeabi-v7a"):
+              path = "release/app-github-" + abi + ".apk"
+              if os.path.exists(path):
+                  apks[abi] = {"url": base + os.path.basename(path), "size": os.path.getsize(path)}
+          data = {
+              "versionCode": int(os.environ["CODE"]),
+              "versionName": os.environ["NAME"],
+              "notes": open("release/notes.txt").read().strip(),
+              "force": False,
+              "apks": apks,
+          }
+          json.dump(data, open("release/update.json", "w"))
+          PY
+          cat release/update.json
+          gh release create "$TAG" release/*.apk release/update.json --repo ahmad697362-alt/Saaf-releases \
             --title "Saaf ${{ steps.ver.outputs.name }}" --notes-file release/notes.txt

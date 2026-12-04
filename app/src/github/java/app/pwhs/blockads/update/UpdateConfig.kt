@@ -2,18 +2,12 @@ package app.pwhs.blockads.update
 
 object UpdateConfig {
     /**
-     * Firebase project id of the update panel (Firebase console -> Project settings -> General).
-     * Replace CHANGE-ME with it, e.g. "saaf-panel".
-     */
-    const val FIREBASE_PROJECT_ID = "CHANGE-ME"
-
-    /**
-     * The panel publishes the current release to the Firestore document config/update.
-     * The app reads it over the public REST endpoint (no login, no SDK).
+     * Every release in the public Saaf-releases repo carries an update.json (made by the build
+     * workflow). "latest/download" always points to the newest release. This is a plain file
+     * download, not the GitHub API, so it is not rate limited.
      */
     const val UPDATE_API_URL =
-        "https://firestore.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID/databases/(default)/documents/config/update"
+        "https://github.com/ahmad697362-alt/Saaf-releases/releases/latest/download/update.json"
 
-    val isConfigured: Boolean
-        get() = FIREBASE_PROJECT_ID.isNotBlank() && !FIREBASE_PROJECT_ID.startsWith("CHANGE")
+    val isConfigured: Boolean = true
 }

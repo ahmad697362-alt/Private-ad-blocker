@@ -25,13 +25,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
 import java.io.File
 
 /**
- * Asks the Saaf update panel (see [UpdateConfig], stored in Firestore) which version is current.
+ * Asks the Saaf update panel (see [UpdateConfig]: update.json of the latest GitHub release) which version is current.
  * A popup is shown only when the panel's versionCode is higher than the installed one,
  * so phones that already updated are never bothered again.
  */
@@ -66,7 +64,7 @@ class PanelUpdateController(
                     header(HttpHeaders.Accept, "application/json")
                     header(HttpHeaders.UserAgent, "Saaf-Android/${BuildConfig.VERSION_NAME}")
                 }
-                // 404 = nothing is published (or the popup was switched off in the panel).
+                // 404 = no release has been published yet.
                 if (response.status.value == 404) return@withContext null
                 if (!response.status.isSuccess()) {
                     error("Update server returned HTTP ${response.status.value}")
@@ -127,17 +125,9 @@ class PanelUpdateController(
         )
     }
 
-    /**
-     * Firestore's REST answer looks like {"fields":{"json":{"stringValue":"{...release...}"}}}.
-     * The release itself is the JSON text inside "json".
-     */
-    private fun parseRelease(body: String): PanelRelease {
-        val text = json.parseToJsonElement(body).jsonObject["fields"]?.jsonObject
-            ?.get("json")?.jsonObject
-            ?.get("stringValue")?.jsonPrimitive?.content
-            ?: error("The update data is incomplete")
-        return json.decodeFromString<PanelRelease>(text)
-    }
+    /** update.json is published with every release and holds exactly a [PanelRelease]. */
+    private fun parseRelease(body: String): PanelRelease =
+        json.decodeFromString<PanelRelease>(body)
 
     private fun installedVersionCode(): Long = runCatching {
         PackageInfoCompat.getLongVersionCode(
