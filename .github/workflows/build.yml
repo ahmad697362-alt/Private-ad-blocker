@@ -11,6 +11,13 @@ name: Build APK
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version for a public release, e.g. 1.0.2 (leave empty = only build, no release)'
+        required: false
+      notes:
+        description: 'What is new (shown in the update popup)'
+        required: false
   push:
     branches: [main]
     tags: ['v*']
@@ -41,16 +48,19 @@ jobs:
       - name: Work out version
         id: ver
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "name=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          else
-            echo "name=1.0.0" >> "$GITHUB_OUTPUT"
-          fi
           CODE=$(( ${{ github.run_number }} + 100 ))
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            NAME="${GITHUB_REF_NAME#v}"
+          elif [[ -n "${{ github.event.inputs.version }}" ]]; then
+            NAME="${{ github.event.inputs.version }}"
+          else
+            NAME="1.0.$CODE"   # every push gets a newer number, so the popup always appears
+          fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           {
             echo "### Version for the update panel"
-            echo "- versionName: \`$(grep -q refs/tags/v <<< "$GITHUB_REF" && echo "${GITHUB_REF_NAME#v}" || echo 1.0.0)\`"
+            echo "- versionName: \`$NAME\`"
             echo "- versionCode: \`$CODE\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -99,37 +109,39 @@ jobs:
       # "github" flavor = the one with the in-app updater.
       - name: Build APKs
         run: |
-          ./gradlew -Ptunnel.source=prebuilt :app:assembleGithubDebug --max-workers=2 --stacktrace \
+          ./gradlew -Ptunnel.source=prebuilt :app:assembleGithubRelease --max-workers=2 --stacktrace \
             -PappVersionName="${{ steps.ver.outputs.name }}" \
             -PappVersionCode="${{ steps.ver.outputs.code }}" \
             -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
             -Dkotlin.daemon.jvmargs="-Xmx2048m"
 
       - name: List APKs
-        run: ls -lh app/build/outputs/apk/github/debug/
+        run: ls -lh app/build/outputs/apk/github/release/
 
       # One zip with: universal (works on every CPU), arm64-v8a, armeabi-v7a (32-bit), x86, x86_64.
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
           name: Saaf-APKs
-          path: app/build/outputs/apk/github/debug/*.apk
+          path: app/build/outputs/apk/github/release/*.apk
           retention-days: 14
           if-no-files-found: error
 
-      # The updater skips any file with "-debug" in its name, so the release copies are renamed
-      # (app-github-arm64-v8a-debug.apk -> app-github-arm64-v8a.apk).
+      # Public release. The app checks the PUBLIC repo Saaf-releases (this repo is private, so
+      # the app could not download from it). Needs the secret RELEASES_TOKEN: a fine-grained
+      # token with "Contents: Read and write" on Saaf-releases only.
+      # Release file names must start with app- and must not contain -debug / -unsigned.
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          NOTES: ${{ github.event.inputs.notes }}
         run: |
           mkdir -p release
-          for f in app/build/outputs/apk/github/debug/*.apk; do
-            cp "$f" "release/$(basename "$f" | sed 's/-debug//')"
+          for f in app/build/outputs/apk/github/release/*.apk; do
+            cp "$f" "release/$(basename "$f" | sed 's/-release//')"
           done
           ls -lh release/
-          git log -1 --pretty=%B > release/notes.txt
-          gh release create "$GITHUB_REF_NAME" release/*.apk \
-            --title "Saaf ${GITHUB_REF_NAME#v}" \
-            --notes-file release/notes.txt
+          TAG="v${{ steps.ver.outputs.name }}"
+          if [[ -n "$NOTES" ]]; then printf '%s\n' "$NOTES" > release/notes.txt; else git log -1 --pretty=%B > release/notes.txt; fi
+          gh release create "$TAG" release/*.apk --repo ahmad697362-alt/Saaf-releases \
+            --title "Saaf ${{ steps.ver.outputs.name }}" --notes-file release/notes.txt
