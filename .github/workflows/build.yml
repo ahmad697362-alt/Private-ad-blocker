@@ -142,6 +142,10 @@ jobs:
           for f in app/build/outputs/apk/github/release/*.apk; do
             cp "$f" "release/$(basename "$f" | sed 's/-release//')"
           done
+          # Also a zip per APK, for installing by hand (a file unzipped from a zip installs fine).
+          for f in release/*.apk; do
+            (cd release && zip -q "$(basename "${f%.apk}").zip" "$(basename "$f")")
+          done
           ls -lh release/
           TAG="v${{ steps.ver.outputs.name }}"
           if [[ -n "$NOTES" ]]; then printf '%s\n' "$NOTES" > release/notes.txt; else git log -1 --pretty=%B > release/notes.txt; fi
@@ -165,5 +169,5 @@ jobs:
           json.dump(data, open("release/update.json", "w"))
           PY
           cat release/update.json
-          gh release create "$TAG" release/*.apk release/update.json --repo ahmad697362-alt/Saaf-releases \
+          gh release create "$TAG" release/*.apk release/*.zip release/update.json --repo ahmad697362-alt/Saaf-releases \
             --title "Saaf ${{ steps.ver.outputs.name }}" --notes-file release/notes.txt
