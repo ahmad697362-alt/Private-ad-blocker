@@ -51,6 +51,8 @@
     <string name="update_action_later">Later</string>
     <string name="update_action_skip">Skip this version</string>
     <string name="update_downloading">Downloading update… %1$d%%</string>
+    <string name="update_downloading_hint">The download continues in the background. You can keep using the app; it will ask you to install when the update is ready.</string>
+    <string name="update_action_background">Keep using the app</string>
     <string name="update_ready_install">Update ready to install</string>
     <string name="update_action_install">Install</string>
     <string name="update_action_restart">Restart to Update</string>

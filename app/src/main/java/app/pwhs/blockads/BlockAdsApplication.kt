@@ -3,6 +3,8 @@ package app.pwhs.blockads
 import android.app.Application
 import app.pwhs.blockads.data.datastore.AppPreferences
 import app.pwhs.blockads.di.appModule
+import app.pwhs.blockads.update.AppUpdateController
+import app.pwhs.blockads.update.UpdateChannel
 import app.pwhs.blockads.update.updateModule
 import app.pwhs.blockads.worker.DailySummaryScheduler
 import app.pwhs.blockads.worker.FilterUpdateScheduler
@@ -45,6 +47,24 @@ class BlockAdsApplication : Application() {
         // Schedule auto-update for filter lists after Koin is initialized
         val appPreferences: AppPreferences by inject()
         val geoIpManager: app.pwhs.blockads.data.geoip.GeoIpManager by inject()
+        val updateController: AppUpdateController by inject()
+
+        // Look for an update right at process start, in parallel with the other startup work, so the
+        // popup is ready (or nearly) when the first screen appears.
+        applicationScope.launch {
+            runCatching {
+                if (updateController.supportsInAppUpdate) {
+                    val savedChannel = appPreferences.getUpdateChannelSnapshot()
+                    val channel = if (savedChannel != null) {
+                        UpdateChannel.fromId(savedChannel)
+                    } else {
+                        UpdateChannel.fromVersionName(BuildConfig.VERSION_NAME)
+                    }
+                    updateController.checkForUpdate(channel = channel, manual = false)
+                }
+            }.onFailure { Timber.w(it, "Early update check failed") }
+        }
+
         applicationScope.launch {
             // Restore Crash Reporting state dynamically
             val isCrashReportingEnabled = appPreferences.crashReportingEnabled.first()

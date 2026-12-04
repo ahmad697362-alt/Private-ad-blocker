@@ -4,5 +4,6 @@
     <cache-path name="configs" path="configs/" />
     <cache-path name="taildrop" path="taildrop/" />
     <cache-path name="updates" path="updates/" />
+    <external-files-path name="update_downloads" path="Download/" />
     <external-path name="external_files" path="." />
 </paths>

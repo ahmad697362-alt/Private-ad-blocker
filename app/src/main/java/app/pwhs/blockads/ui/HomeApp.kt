@@ -105,6 +105,7 @@ import app.pwhs.blockads.ui.update.findActivity
 import app.pwhs.blockads.ui.vpnsettings.VpnSettingsScreen
 import app.pwhs.blockads.update.AppUpdateController
 import app.pwhs.blockads.update.UpdateChannel
+import app.pwhs.blockads.update.UpdateState
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -121,7 +122,8 @@ fun HomeApp(
     val updateScope = androidx.compose.runtime.rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
-        if (updateController.supportsInAppUpdate) {
+        // BlockAdsApplication already started a check at process start; only ask again when idle.
+        if (updateController.supportsInAppUpdate && updateController.state.value is UpdateState.Idle) {
             val savedChannel = appPrefs.getUpdateChannelSnapshot()
             val channel = if (savedChannel != null) {
                 UpdateChannel.fromId(savedChannel)

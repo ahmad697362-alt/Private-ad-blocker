@@ -76,7 +76,8 @@ fun AppUpdateDialog(
         is UpdateState.Downloading -> {
             val percent = (state.progress * 100f).roundToInt().coerceIn(0, 100)
             AlertDialog(
-                onDismissRequest = {},
+                // Closing the dialog does not stop the download: it goes on in the background.
+                onDismissRequest = { onDismiss(false) },
                 title = { Text(stringResource(R.string.update_downloading, percent)) },
                 text = {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -84,9 +85,18 @@ fun AppUpdateDialog(
                             progress = { state.progress },
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.update_downloading_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 },
-                confirmButton = {},
+                confirmButton = {
+                    TextButton(onClick = { onDismiss(false) }) {
+                        Text(stringResource(R.string.update_action_background))
+                    }
+                },
             )
         }
 
