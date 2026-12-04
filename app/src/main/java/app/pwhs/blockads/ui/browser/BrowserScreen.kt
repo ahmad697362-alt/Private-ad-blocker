@@ -56,9 +56,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pwhs.blockads.R
 import app.pwhs.blockads.ui.browser.component.BrowserBentoMenuSheet
 import app.pwhs.blockads.ui.browser.component.BrowserBottomOmnibox
+import app.pwhs.blockads.ui.browser.component.DownloadProgressBanner
+import app.pwhs.blockads.ui.browser.component.ElementPickerBar
 import app.pwhs.blockads.ui.browser.component.BrowserShortcuts
 import app.pwhs.blockads.ui.browser.component.BrowserWebView
 import app.pwhs.blockads.ui.browser.component.SearchSuggestionSheet
+import app.pwhs.blockads.ui.browser.download.DownloadTracker
 import app.pwhs.blockads.ui.browser.interceptor.BrowserAdBlocker
 import app.pwhs.blockads.ui.browser.util.DefaultBrowserHelper
 import app.pwhs.blockads.ui.browser.util.RESUME_VIDEO_SCRIPT
@@ -86,6 +89,7 @@ fun BrowserScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val downloads by DownloadTracker.items.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var isDefaultBrowser by remember { mutableStateOf(DefaultBrowserHelper.isDefault(context)) }
     val defaultBrowserLauncher = rememberLauncherForActivityResult(
@@ -227,36 +231,69 @@ fun BrowserScreen(
         webViewInstance?.evaluateJavascript(js, null)
     }
 
+    val showOmnibox = customView == null && !isInPipMode && !uiState.isElementPickerActive
+    val omnibox: @Composable () -> Unit = {
+        BrowserBottomOmnibox(
+            displayUrl = uiState.displayUrl,
+            progress = uiState.progress,
+            isLoading = uiState.isLoading,
+            blockedCount = uiState.blockedCount,
+            adBlockEnabled = uiState.adBlockEnabled,
+            canGoBack = webViewInstance?.canGoBack() == true,
+            canGoForward = webViewInstance?.canGoForward() == true,
+            isDesktopMode = uiState.isDesktopMode,
+            isVideoPlaying = isVideoPlaying,
+            isVisible = uiState.isBottomBarVisible,
+            atTop = uiState.isOmniboxAtTop,
+            onSetAtTop = { viewModel.processIntent(BrowserUiIntent.SetOmniboxAtTop(it)) },
+            onBack = { webViewInstance?.goBack() },
+            onForward = { webViewInstance?.goForward() },
+            onReload = { webViewInstance?.reload() },
+            onStop = { webViewInstance?.stopLoading() },
+            onOpenSearch = { viewModel.processIntent(BrowserUiIntent.ToggleSearchSheet(true)) },
+            onOpenMenu = { viewModel.processIntent(BrowserUiIntent.ToggleBentoMenu(true)) },
+            onHome = { viewModel.processIntent(BrowserUiIntent.ToggleShortcuts) },
+            onEnterPip = {
+                webViewInstance?.evaluateJavascript(
+                    "if (window.__blockads_set_pip) { window.__blockads_set_pip(true); }",
+                    null
+                )
+                onEnterPip()
+            }
+        )
+    }
+
     Scaffold(
         containerColor = Color.Black,
+        topBar = {
+            if (showOmnibox && uiState.isOmniboxAtTop) omnibox()
+        },
         bottomBar = {
-            if (customView == null && !isInPipMode && !uiState.isElementPickerActive) {
-                BrowserBottomOmnibox(
-                    displayUrl = uiState.displayUrl,
-                    progress = uiState.progress,
-                    isLoading = uiState.isLoading,
-                    blockedCount = uiState.blockedCount,
-                    adBlockEnabled = uiState.adBlockEnabled,
-                    canGoBack = webViewInstance?.canGoBack() == true,
-                    canGoForward = webViewInstance?.canGoForward() == true,
-                    isDesktopMode = uiState.isDesktopMode,
-                    isVideoPlaying = isVideoPlaying,
-                    isVisible = uiState.isBottomBarVisible,
-                    onBack = { webViewInstance?.goBack() },
-                    onForward = { webViewInstance?.goForward() },
-                    onReload = { webViewInstance?.reload() },
-                    onStop = { webViewInstance?.stopLoading() },
-                    onOpenSearch = { viewModel.processIntent(BrowserUiIntent.ToggleSearchSheet(true)) },
-                    onOpenMenu = { viewModel.processIntent(BrowserUiIntent.ToggleBentoMenu(true)) },
-                    onHome = { viewModel.processIntent(BrowserUiIntent.ToggleShortcuts) },
-                    onEnterPip = {
+            if (customView == null && !isInPipMode && uiState.isElementPickerActive) {
+                ElementPickerBar(
+                    selector = uiState.pickerSelector,
+                    matches = uiState.pickerMatches,
+                    canWider = uiState.pickerCanWider,
+                    canNarrower = uiState.pickerCanNarrower,
+                    onWider = {
                         webViewInstance?.evaluateJavascript(
-                            "if (window.__blockads_set_pip) { window.__blockads_set_pip(true); }",
-                            null
+                            "if (window.__blockadsPicker__) { window.__blockadsPicker__.wider(); }", null
                         )
-                        onEnterPip()
-                    }
+                    },
+                    onNarrower = {
+                        webViewInstance?.evaluateJavascript(
+                            "if (window.__blockadsPicker__) { window.__blockadsPicker__.narrower(); }", null
+                        )
+                    },
+                    onHide = {
+                        webViewInstance?.evaluateJavascript(
+                            "if (window.__blockadsPicker__) { window.__blockadsPicker__.hide(); }", null
+                        )
+                    },
+                    onCancel = { viewModel.processIntent(BrowserUiIntent.DeactivateElementPicker) }
                 )
+            } else if (showOmnibox && !uiState.isOmniboxAtTop) {
+                omnibox()
             }
         },
         modifier = modifier
@@ -266,7 +303,7 @@ fun BrowserScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(if (customView == null && !isInPipMode && !uiState.isElementPickerActive) padding else PaddingValues())
+                .padding(if (customView == null && !isInPipMode) padding else PaddingValues())
         ) {
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
@@ -319,6 +356,16 @@ fun BrowserScreen(
                 )
             }
 
+            // Download progress cards (like the download bar in Chrome)
+            if (customView == null && !isInPipMode) {
+                DownloadProgressBanner(
+                    items = downloads,
+                    onCancel = { DownloadTracker.cancel(context, it) },
+                    onOpen = { DownloadTracker.open(context, it) },
+                    onDismiss = { DownloadTracker.dismiss(it) },
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            }
 
             // Fullscreen video overlay
             customView?.let { fullView ->
@@ -428,6 +475,10 @@ fun BrowserScreen(
         },
         onOpenDownloads = {
             runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+        },
+        isOmniboxAtTop = uiState.isOmniboxAtTop,
+        onToggleOmniboxPosition = {
+            viewModel.processIntent(BrowserUiIntent.SetOmniboxAtTop(!uiState.isOmniboxAtTop))
         }
     )
 

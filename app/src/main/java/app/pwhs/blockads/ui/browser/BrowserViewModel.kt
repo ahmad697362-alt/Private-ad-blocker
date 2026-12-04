@@ -1,6 +1,7 @@
 package app.pwhs.blockads.ui.browser
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebStorage
@@ -33,8 +34,11 @@ class BrowserViewModel(
     private val elementRuleDao: ElementRuleDao,
 ) : AndroidViewModel(application) {
 
+    private val barPrefs = application.getSharedPreferences(BAR_PREFS, Context.MODE_PRIVATE)
+
     private val _uiState = MutableStateFlow(
         BrowserUiState(
+            isOmniboxAtTop = barPrefs.getBoolean(KEY_OMNIBOX_AT_TOP, false),
             ruleVersion = ruleRepository.currentRules.value.version,
             ruleDomainsCount = ruleRepository.currentRules.value.adDomains.ifEmpty {
                 listOf(BrowserAdBlocker.domainsCount.toString())
@@ -197,14 +201,45 @@ class BrowserViewModel(
                 _uiState.update {
                     it.copy(
                         isElementPickerActive = true,
-                        isBentoMenuVisible = false
+                        isBentoMenuVisible = false,
+                        pickerSelector = "",
+                        pickerMatches = 0,
+                        pickerCanWider = false,
+                        pickerCanNarrower = false
                     )
                 }
             }
             is BrowserUiIntent.DeactivateElementPicker -> {
-                _uiState.update { it.copy(isElementPickerActive = false) }
+                _uiState.update {
+                    it.copy(
+                        isElementPickerActive = false,
+                        pickerSelector = "",
+                        pickerMatches = 0,
+                        pickerCanWider = false,
+                        pickerCanNarrower = false
+                    )
+                }
+            }
+            is BrowserUiIntent.ElementPickerSelection -> {
+                // Only while the picker is open; a page cannot change the bar otherwise.
+                if (_uiState.value.isElementPickerActive) {
+                    _uiState.update {
+                        it.copy(
+                            pickerSelector = intent.cssSelector,
+                            pickerMatches = intent.matches,
+                            pickerCanWider = intent.canWider,
+                            pickerCanNarrower = intent.canNarrower
+                        )
+                    }
+                }
+            }
+            is BrowserUiIntent.SetOmniboxAtTop -> {
+                barPrefs.edit().putBoolean(KEY_OMNIBOX_AT_TOP, intent.atTop).apply()
+                _uiState.update { it.copy(isOmniboxAtTop = intent.atTop, isBottomBarVisible = true) }
             }
             is BrowserUiIntent.ElementRulePicked -> {
+                // A rule can only be saved while the user has the picker open, never because a page asked.
+                if (!_uiState.value.isElementPickerActive) return
                 viewModelScope.launch {
                     val cleanDomain = intent.domain.removePrefix("www.")
                     elementRuleDao.insert(
@@ -213,7 +248,15 @@ class BrowserViewModel(
                             cssSelector = intent.cssSelector
                         )
                     )
-                    _uiState.update { it.copy(isElementPickerActive = false) }
+                    _uiState.update {
+                        it.copy(
+                            isElementPickerActive = false,
+                            pickerSelector = "",
+                            pickerMatches = 0,
+                            pickerCanWider = false,
+                            pickerCanNarrower = false
+                        )
+                    }
                     val selectors = elementRuleDao.getSelectorsForDomain(cleanDomain)
                     _uiEffect.send(BrowserUiEffect.InjectUserElementRules(selectors))
                     val app = getApplication<Application>()
@@ -290,6 +333,11 @@ class BrowserViewModel(
                 _uiEffect.send(BrowserUiEffect.ShowToast(app.getString(R.string.browser_data_clear_error, e.message.orEmpty())))
             }
         }
+    }
+
+    private companion object {
+        const val BAR_PREFS = "saaf_browser_bar"
+        const val KEY_OMNIBOX_AT_TOP = "omnibox_at_top"
     }
 
     override fun onCleared() {

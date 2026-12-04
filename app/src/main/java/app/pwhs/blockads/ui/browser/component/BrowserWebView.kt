@@ -96,6 +96,11 @@ fun BrowserWebView(
                         },
                         onDismissed = {
                             onIntent(BrowserUiIntent.DeactivateElementPicker)
+                        },
+                        onSelection = { selector, matches, canWider, canNarrower ->
+                            onIntent(
+                                BrowserUiIntent.ElementPickerSelection(selector, matches, canWider, canNarrower)
+                            )
                         }
                     ),
                     "blockadsPickerProxy"

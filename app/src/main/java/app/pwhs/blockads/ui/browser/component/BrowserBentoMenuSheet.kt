@@ -23,6 +23,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Computer
@@ -76,6 +78,8 @@ fun BrowserBentoMenuSheet(
     onOpenDebugLogger: () -> Unit = {},
     onSetDefaultBrowser: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
+    isOmniboxAtTop: Boolean = false,
+    onToggleOmniboxPosition: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (!isVisible) return
@@ -235,6 +239,18 @@ fun BrowserBentoMenuSheet(
                 onClick = {
                     onDismiss()
                     onSetDefaultBrowser()
+                }
+            )
+
+            BentoCtaButton(
+                title = stringResource(
+                    if (isOmniboxAtTop) R.string.browser_bar_move_bottom_title else R.string.browser_bar_move_top_title
+                ),
+                subtitle = stringResource(R.string.browser_bar_move_desc),
+                icon = if (isOmniboxAtTop) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                onClick = {
+                    onDismiss()
+                    onToggleOmniboxPosition()
                 }
             )
 

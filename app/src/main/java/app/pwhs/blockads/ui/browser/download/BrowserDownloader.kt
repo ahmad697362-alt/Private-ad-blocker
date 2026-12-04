@@ -58,8 +58,9 @@ class BrowserDownloader(private val blobBridge: BlobDownloadBridge) {
                 if (!cookie.isNullOrBlank()) addRequestHeader("Cookie", cookie)
             }
             val manager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            manager.enqueue(request)
-            toast(appContext, appContext.getString(R.string.browser_download_started, fileName))
+            val downloadId = manager.enqueue(request)
+            // The browser shows a progress card for this download (see DownloadProgressBanner).
+            DownloadTracker.track(appContext, downloadId, fileName)
         } catch (e: Exception) {
             Timber.e(e, "DownloadManager failed for url: %s", url)
             toast(appContext, appContext.getString(R.string.browser_download_failed, fileName))

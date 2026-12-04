@@ -98,4 +98,30 @@
     <string name="element_rules_empty_normal_desc">While browsing, open the menu and choose \"Block Element\" to select and hide any ad or unwanted element.</string>
     <string name="element_rules_toast_deleted">Rule deleted</string>
     <string name="element_rules_toast_deleted_all">Deleted all rules for %1$s</string>
+
+    <!-- Hide element bar -->
+    <string name="browser_picker_hint">Tap the element you want to hide</string>
+    <string name="browser_picker_selected">%1$s · %2$d on this page</string>
+    <string name="browser_picker_hide">Hide</string>
+    <string name="browser_picker_wider">Wider</string>
+    <string name="browser_picker_narrower">Narrower</string>
+    <string name="browser_picker_cancel">Cancel</string>
+
+    <!-- Bar position -->
+    <string name="browser_bar_at_bottom">Bar at the bottom</string>
+    <string name="browser_bar_at_top">Bar at the top</string>
+    <string name="browser_bar_position_handle">Change bar position</string>
+    <string name="browser_bar_move_top_title">Move bar to the top</string>
+    <string name="browser_bar_move_bottom_title">Move bar to the bottom</string>
+    <string name="browser_bar_move_desc">You can also tap the small handle on the bar</string>
+
+    <!-- Download progress -->
+    <string name="browser_dl_progress">%1$s / %2$s · %3$s/s</string>
+    <string name="browser_dl_progress_unknown">%1$s · %2$s/s</string>
+    <string name="browser_dl_starting">Starting…</string>
+    <string name="browser_dl_waiting">Waiting for network…</string>
+    <string name="browser_dl_done">Download complete · tap to open</string>
+    <string name="browser_dl_failed">Download failed</string>
+    <string name="browser_dl_cancel">Cancel download</string>
+    <string name="browser_dl_dismiss">Dismiss</string>
 </resources>

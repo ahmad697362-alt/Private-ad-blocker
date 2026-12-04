@@ -200,6 +200,45 @@ class BrowserViewModelTest {
         assertFalse(vm.uiState.value.isElementPickerActive)
     }
 
+    @Test
+    fun `picker selection is shown only while the picker is open`() = runTest {
+        val vm = newVm()
+        vm.processIntent(BrowserUiIntent.ElementPickerSelection("#ad", 1, canWider = true, canNarrower = false))
+        assertEquals("", vm.uiState.value.pickerSelector)
+
+        vm.processIntent(BrowserUiIntent.ActivateElementPicker)
+        vm.processIntent(BrowserUiIntent.ElementPickerSelection("#ad", 2, canWider = true, canNarrower = false))
+        assertEquals("#ad", vm.uiState.value.pickerSelector)
+        assertEquals(2, vm.uiState.value.pickerMatches)
+        assertTrue(vm.uiState.value.pickerCanWider)
+        assertFalse(vm.uiState.value.pickerCanNarrower)
+
+        vm.processIntent(BrowserUiIntent.DeactivateElementPicker)
+        assertEquals("", vm.uiState.value.pickerSelector)
+        assertFalse(vm.uiState.value.pickerCanWider)
+    }
+
+    @Test
+    fun `a page cannot save an element rule while the picker is closed`() = runTest {
+        val vm = newVm()
+        vm.processIntent(BrowserUiIntent.ElementRulePicked("body", "bank.test"))
+        advanceUntilIdle()
+        assertTrue(dao.rules.value.isEmpty())
+    }
+
+    @Test
+    fun `bar position is remembered`() = runTest {
+        val vm = newVm()
+        assertFalse(vm.uiState.value.isOmniboxAtTop)
+        vm.processIntent(BrowserUiIntent.SetOmniboxAtTop(true))
+        assertTrue(vm.uiState.value.isOmniboxAtTop)
+
+        val again = newVm()
+        assertTrue(again.uiState.value.isOmniboxAtTop)
+        again.processIntent(BrowserUiIntent.SetOmniboxAtTop(false))
+        assertFalse(newVm().uiState.value.isOmniboxAtTop)
+    }
+
     @Ignore("the picker bridge is on every page, and the view model saves a rule for whatever domain the page passes")
     @Test
     fun `picked rules are only saved for the page being shown`() = runTest {

@@ -26,6 +26,11 @@ data class BrowserUiState(
     val isBottomBarVisible: Boolean = true,
     val isBentoMenuVisible: Boolean = false,
     val isElementPickerActive: Boolean = false,
+    val pickerSelector: String = "",
+    val pickerMatches: Int = 0,
+    val pickerCanWider: Boolean = false,
+    val pickerCanNarrower: Boolean = false,
+    val isOmniboxAtTop: Boolean = false,
     val isDebugLoggerVisible: Boolean = false
 )
 
@@ -53,6 +58,13 @@ sealed interface BrowserUiIntent {
     data class UpdateBottomBarVisibility(val visible: Boolean) : BrowserUiIntent
     data object ActivateElementPicker : BrowserUiIntent
     data object DeactivateElementPicker : BrowserUiIntent
+    data class ElementPickerSelection(
+        val cssSelector: String,
+        val matches: Int,
+        val canWider: Boolean,
+        val canNarrower: Boolean,
+    ) : BrowserUiIntent
+    data class SetOmniboxAtTop(val atTop: Boolean) : BrowserUiIntent
     data class ElementRulePicked(val cssSelector: String, val domain: String) : BrowserUiIntent
     data object NavigateToElementRules : BrowserUiIntent
 }

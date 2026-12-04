@@ -2,25 +2,33 @@ package app.pwhs.blockads.ui.browser.component
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -28,7 +36,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +74,8 @@ fun BrowserBottomOmnibox(
     onOpenMenu: () -> Unit,
     onHome: () -> Unit = {},
     onEnterPip: () -> Unit = {},
+    atTop: Boolean = false,
+    onSetAtTop: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val domain = remember(displayUrl) {
@@ -76,8 +89,16 @@ fun BrowserBottomOmnibox(
 
     AnimatedVisibility(
         visible = isVisible,
-        enter = slideInVertically(initialOffsetY = { it }),
-        exit = slideOutVertically(targetOffsetY = { it }),
+        enter = if (atTop) {
+            slideInVertically(initialOffsetY = { -it }) + expandVertically(expandFrom = Alignment.Top)
+        } else {
+            slideInVertically(initialOffsetY = { it }) + expandVertically(expandFrom = Alignment.Bottom)
+        },
+        exit = if (atTop) {
+            slideOutVertically(targetOffsetY = { -it }) + shrinkVertically(shrinkTowards = Alignment.Top)
+        } else {
+            slideOutVertically(targetOffsetY = { it }) + shrinkVertically(shrinkTowards = Alignment.Bottom)
+        },
         modifier = modifier
     ) {
         Surface(
@@ -87,31 +108,27 @@ fun BrowserBottomOmnibox(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawBehind {
+                    // The thin line sits on the edge that touches the page.
+                    val lineY = if (atTop) size.height else 0f
                     drawLine(
                         color = dividerColor,
-                        start = Offset.Zero,
-                        end = Offset(size.width, 0f),
+                        start = Offset(0f, lineY),
+                        end = Offset(size.width, lineY),
                         strokeWidth = 1.dp.toPx()
                     )
                 }
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Sleek, ultra-thin loading progress line
-                if (isLoading && progress in 1..99) {
-                    LinearProgressIndicator(
-                        progress = { progress / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.5.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                    )
+                // Bar at the bottom: loading line and handle go above the buttons.
+                if (!atTop) {
+                    OmniboxLoadingLine(isLoading, progress)
+                    OmniboxPositionHandle(atTop = false, onSetAtTop = onSetAtTop)
                 }
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .then(if (atTop) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding())
                         .height(56.dp)
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -246,7 +263,84 @@ fun BrowserBottomOmnibox(
                         )
                     }
                 }
+
+                // Bar at the top: handle and loading line go below the buttons, next to the page.
+                if (atTop) {
+                    OmniboxPositionHandle(atTop = true, onSetAtTop = onSetAtTop)
+                    OmniboxLoadingLine(isLoading, progress)
+                }
             }
+        }
+    }
+}
+
+/** Sleek, ultra-thin loading progress line. */
+@Composable
+private fun OmniboxLoadingLine(isLoading: Boolean, progress: Int) {
+    if (isLoading && progress in 1..99) {
+        LinearProgressIndicator(
+            progress = { progress / 100f },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.5.dp),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+        )
+    }
+}
+
+/** A small grab handle on the bar: tap it to choose whether the bar stays at the bottom or goes to the top. */
+@Composable
+private fun OmniboxPositionHandle(atTop: Boolean, onSetAtTop: (Boolean) -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val handleDescription = stringResource(R.string.browser_bar_position_handle)
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(16.dp)
+            .clickable(onClickLabel = handleDescription) { menuOpen = true }
+    ) {
+        Box(
+            modifier = Modifier
+                .width(34.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+        )
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_bar_at_bottom)) },
+                leadingIcon = {
+                    if (!atTop) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                    } else {
+                        Spacer(modifier = Modifier.size(20.dp))
+                    }
+                },
+                onClick = {
+                    menuOpen = false
+                    onSetAtTop(false)
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_bar_at_top)) },
+                leadingIcon = {
+                    if (atTop) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                    } else {
+                        Spacer(modifier = Modifier.size(20.dp))
+                    }
+                },
+                onClick = {
+                    menuOpen = false
+                    onSetAtTop(true)
+                }
+            )
         }
     }
 }

@@ -1,8 +1,19 @@
 /**
- * BlockAds Element Picker
- * Robust capture-phase event interception prevents link navigation and form submissions.
- * Visual highlight with selector display and floating bottom toolbar with auto-flip when selected element is near bottom.
- * Zero top overlays to ensure all header and top items can be touched and blocked freely.
+ * Saaf Element Picker
+ *
+ * This script only does the page side of "Hide element": it highlights the tapped element and
+ * reports it to the app. The buttons (Hide / Wider / Narrower / Cancel) are native Android
+ * buttons in the app, so they are always visible, whatever the page looks like.
+ *
+ * Page -> app (window.blockadsPickerProxy):
+ *   onSelectionChanged(selector, matches, canWider, canNarrower)
+ *   onPickerCompleted(selector, domain)
+ *   onPickerDismissed()
+ * App -> page (window.__blockadsPicker__):
+ *   wider(), narrower(), hide(), cancel()
+ *
+ * Taps on the page select an element instead of following links. Scrolling still works, so an
+ * element further down the page can be reached.
  */
 (function () {
   'use strict';
@@ -10,65 +21,81 @@
   if (window.__blockadsPickerActive__) return;
   window.__blockadsPickerActive__ = true;
 
-  /* ── State ─────────────────────────────────────────────────────────────── */
+  var active = true;
   var state = {
     selected: null,
+    selector: '',
     history: [],
   };
-
   var highlight = null;
-  var toolbar = null;
-  var selectorLabel = null;
-  var hintText = null;
 
   /* ── Helpers ────────────────────────────────────────────────────────────── */
-  function isPickerOwned(el) {
-    if (!el) return false;
-    if (highlight && highlight.contains(el)) return true;
-    if (toolbar && toolbar.contains(el)) return true;
-    if (typeof el.closest === 'function') {
-      return !!(el.closest('#__blockads_toolbar__') || el.closest('#__blockads_highlight__'));
-    }
-    return false;
-  }
-
   function getRoot() {
     return document.body || document.documentElement;
   }
 
-  /** Generate stable, concise CSS selector */
-  function generateSelector(el) {
-    if (!el || el === document.body || el === document.documentElement) return '';
-    if (el.id && /^[a-zA-Z][\w\-]*$/.test(el.id)) {
-      return '#' + el.id;
-    }
+  function validIdent(s) {
+    return typeof s === 'string' && /^[a-zA-Z][\w\-]*$/.test(s);
+  }
 
-    var tag = el.tagName.toLowerCase();
+  function countMatches(sel) {
+    try {
+      return document.querySelectorAll(sel).length;
+    } catch (e) {
+      return -1;
+    }
+  }
+
+  function isRoot(el) {
+    return !el || el === document.body || el === document.documentElement;
+  }
+
+  function tagOf(el) {
+    var t = el.tagName.toLowerCase();
+    return validIdent(t) ? t : '*';
+  }
+
+  /** Full path from the nearest id (or from the page) down to the element; unique when possible. */
+  function pathSelector(el) {
+    var parts = [];
+    var cur = el;
+    var depth = 0;
+    while (!isRoot(cur) && depth < 8) {
+      if (cur.id && validIdent(cur.id)) {
+        parts.unshift('#' + cur.id);
+        break;
+      }
+      var parent = cur.parentElement;
+      var idx = parent ? Array.prototype.indexOf.call(parent.children, cur) + 1 : 1;
+      parts.unshift(tagOf(cur) + ':nth-child(' + idx + ')');
+      if (countMatches(parts.join(' > ')) === 1) break;
+      cur = parent;
+      depth++;
+    }
+    return parts.join(' > ');
+  }
+
+  /** Stable, concise CSS selector */
+  function generateSelector(el) {
+    if (isRoot(el)) return '';
+    if (validIdent(el.id)) return '#' + el.id;
+
+    var tag = tagOf(el);
     var validClasses = [];
     for (var i = 0; i < el.classList.length; i++) {
       var c = el.classList[i];
-      if (c && /^[a-zA-Z][\w\-]*$/.test(c) && !c.startsWith('__blockads')) {
+      if (validIdent(c) && c.indexOf('__blockads') !== 0) {
         validClasses.push('.' + c);
       }
     }
 
     if (validClasses.length > 0 && validClasses.length <= 3) {
       var classSel = tag + validClasses.join('');
-      try {
-        if (document.querySelectorAll(classSel).length <= 6) return classSel;
-      } catch (e) {}
+      var n = countMatches(classSel);
+      if (n >= 1 && n <= 6) return classSel;
     }
 
-    var parent = el.parentElement;
-    if (parent && parent !== document.body && parent !== document.documentElement) {
-      if (parent.id && /^[a-zA-Z][\w\-]*$/.test(parent.id)) {
-        return '#' + parent.id + ' > ' + tag;
-      }
-      var idx = Array.prototype.indexOf.call(parent.children, el) + 1;
-      return tag + ':nth-child(' + idx + ')';
-    }
-
-    return tag;
+    return pathSelector(el);
   }
 
   /* ── Visual Highlight ───────────────────────────────────────────────────── */
@@ -80,13 +107,12 @@
       position: 'fixed',
       zIndex: '2147483646',
       pointerEvents: 'none',
-      border: '2px solid #6366F1',
-      background: 'rgba(99, 102, 241, 0.22)',
+      border: '3px solid #6366F1',
+      background: 'rgba(99, 102, 241, 0.28)',
       borderRadius: '4px',
       boxSizing: 'border-box',
       display: 'none',
-      boxShadow: '0 0 0 1px rgba(255,255,255,0.4), inset 0 0 12px rgba(99,102,241,0.3)',
-      transition: 'top 0.12s ease, left 0.12s ease, width 0.12s ease, height 0.12s ease',
+      boxShadow: '0 0 0 1px rgba(255,255,255,0.6), inset 0 0 12px rgba(99,102,241,0.35)',
     });
     getRoot().appendChild(highlight);
   }
@@ -107,233 +133,99 @@
     });
   }
 
-  /* ── Floating Toolbar ───────────────────────────────────────────────────── */
-  function ensureToolbar() {
-    if (toolbar) return;
-    toolbar = document.createElement('div');
-    toolbar.id = '__blockads_toolbar__';
-    Object.assign(toolbar.style, {
-      position: 'fixed',
-      zIndex: '2147483647',
-      bottom: '72px',
-      left: '8px',
-      right: '8px',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      gap: '6px',
-      background: 'rgba(18, 18, 28, 0.95)',
-      backdropFilter: 'blur(16px)',
-      webkitBackdropFilter: 'blur(16px)',
-      border: '1px solid rgba(255, 255, 255, 0.16)',
-      borderRadius: '24px',
-      padding: '8px 10px',
-      boxShadow: '0 12px 40px rgba(0, 0, 0, 0.75)',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-      boxSizing: 'border-box',
-      transition: 'bottom 0.15s ease, top 0.15s ease',
-    });
-
-    // Selector label
-    selectorLabel = document.createElement('div');
-    Object.assign(selectorLabel.style, {
-      color: '#A5B4FC',
-      fontFamily: 'monospace',
-      fontSize: '11px',
-      fontWeight: '600',
-      maxWidth: '100%',
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
-      whiteSpace: 'nowrap',
-      padding: '2px 8px',
-      background: 'rgba(99, 102, 241, 0.16)',
-      borderRadius: '8px',
-      display: 'none',
-    });
-    toolbar.appendChild(selectorLabel);
-
-    // Buttons container
-    var btnContainer = document.createElement('div');
-    Object.assign(btnContainer.style, {
-      display: 'flex',
-      flexWrap: 'wrap',
-      justifyContent: 'center',
-      gap: '6px',
-      alignItems: 'center',
-    });
-
-    // Initial hint text (before element is selected)
-    hintText = document.createElement('div');
-    hintText.textContent = '👆 Tap the element you want to hide';
-    Object.assign(hintText.style, {
-      color: '#E0E7FF',
-      fontSize: '13px',
-      fontWeight: '500',
-      padding: '4px 6px',
-      whiteSpace: 'nowrap',
-    });
-    btnContainer.appendChild(hintText);
-
-    function makeBtn(id, text, bgColor, textColor, onClick) {
-      var b = document.createElement('button');
-      b.id = id;
-      b.textContent = text;
-      Object.assign(b.style, {
-        padding: '10px 14px',
-        minHeight: '40px',
-        flexShrink: '0',
-        borderRadius: '18px',
-        border: 'none',
-        cursor: 'pointer',
-        fontWeight: '600',
-        fontSize: '13px',
-        background: bgColor,
-        color: textColor,
-        whiteSpace: 'nowrap',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
-        outline: 'none',
-        webkitTapHighlightColor: 'transparent',
-        touchAction: 'manipulation',
-      });
-      function trigger(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        onClick();
-      }
-      b.addEventListener('click', trigger);
-      b.addEventListener('touchend', trigger);
-      return b;
-    }
-
-    var btnCancel = makeBtn('__btn_cancel__', '✕ Cancel', '#2D3139', '#E5E7EB', cancel);
-    var btnParent = makeBtn('__btn_parent__', '↑ Wider', '#374151', '#F3F4F6', goParent);
-    var btnChild  = makeBtn('__btn_child__',  '↓ Narrower', '#374151', '#F3F4F6', goChild);
-    var btnBlock  = makeBtn('__btn_block__',  '🚫 Hide', '#7C6AF7', '#FFFFFF', confirmBlock);
-
-    btnParent.style.display = 'none';
-    btnChild.style.display  = 'none';
-    btnBlock.style.display  = 'none';
-
-    btnContainer.appendChild(btnBlock);
-    btnContainer.appendChild(btnParent);
-    btnContainer.appendChild(btnChild);
-    btnContainer.appendChild(btnCancel);
-    toolbar.appendChild(btnContainer);
-
-    getRoot().appendChild(toolbar);
-    fitToolbarToScreen();
+  /* ── Reporting to the app ───────────────────────────────────────────────── */
+  function canGoParent() {
+    if (!state.selected) return false;
+    var p = state.selected.parentElement;
+    return !isRoot(p);
   }
 
-  /* Pages without a mobile viewport are laid out ~980px wide and shrunk to fit; scale the toolbar back up. */
-  function fitToolbarToScreen() {
-    if (!toolbar) return;
-    var deviceWidth = (window.screen && window.screen.width) || window.innerWidth;
-    var k = window.innerWidth / deviceWidth;
-    toolbar.style.zoom = k > 1.05 ? String(k) : '1';
-  }
-
-  function updateToolbarState() {
-    ensureToolbar();
-    var p = document.getElementById('__btn_parent__');
-    var c = document.getElementById('__btn_child__');
-    var b = document.getElementById('__btn_block__');
-
+  function notifySelection() {
+    var proxy = window.blockadsPickerProxy;
+    if (!proxy || !proxy.onSelectionChanged) return;
+    var sel = '';
+    var n = 0;
+    var wider = false;
+    var narrower = false;
     if (state.selected) {
-      if (hintText) hintText.style.display = 'none';
-      if (p) p.style.display = 'inline-block';
-      if (c) c.style.display = 'inline-block';
-      if (b) b.style.display = 'inline-block';
-      if (selectorLabel) {
-        selectorLabel.style.display = 'block';
-        selectorLabel.textContent = generateSelector(state.selected) || state.selected.tagName.toLowerCase();
-      }
-
-      // Reposition toolbar if selected element is in the bottom area to avoid obstruction
-      var r = state.selected.getBoundingClientRect();
-      if (r.bottom > window.innerHeight - 150) {
-        toolbar.style.top = '24px';
-        toolbar.style.bottom = 'auto';
-      } else {
-        toolbar.style.bottom = '72px';
-        toolbar.style.top = 'auto';
-      }
-    } else {
-      if (hintText) hintText.style.display = 'block';
-      if (p) p.style.display = 'none';
-      if (c) c.style.display = 'none';
-      if (b) b.style.display = 'none';
-      if (selectorLabel) selectorLabel.style.display = 'none';
-      toolbar.style.bottom = '72px';
-      toolbar.style.top = 'auto';
+      sel = state.selector;
+      n = countMatches(sel);
+      if (n < 0) n = 0;
+      wider = canGoParent();
+      narrower = state.history.length > 0;
     }
+    try {
+      proxy.onSelectionChanged(sel, n, wider, narrower);
+    } catch (e) {}
+  }
+
+  function setSelected(el) {
+    state.selected = el;
+    state.selector = el ? (generateSelector(el) || el.tagName.toLowerCase()) : '';
+    updateHighlight(el);
+    notifySelection();
   }
 
   /* ── Selection Logic ────────────────────────────────────────────────────── */
   function selectElement(el) {
-    if (!el || el === document.body || el === document.documentElement) return;
+    if (isRoot(el)) return;
     state.history = [];
-    state.selected = el;
-    updateHighlight(el);
-    updateToolbarState();
+    setSelected(el);
   }
 
   function goParent() {
-    if (!state.selected) return;
-    var parent = state.selected.parentElement;
-    if (!parent || parent === document.body || parent === document.documentElement) return;
+    if (!active || !canGoParent()) return;
     state.history.push(state.selected);
-    state.selected = parent;
-    updateHighlight(parent);
-    updateToolbarState();
+    setSelected(state.selected.parentElement);
   }
 
   function goChild() {
-    if (!state.selected) return;
+    if (!active) return;
     var prev = state.history.pop();
-    if (prev) {
-      state.selected = prev;
-      updateHighlight(prev);
-      updateToolbarState();
-    }
+    if (prev) setSelected(prev);
   }
 
-  /* ── Event Interception (Capture Phase) ─────────────────────────────────── */
-  function trapAndSelect(e) {
-    if (isPickerOwned(e.target)) return;
-
-    e.preventDefault();
-    e.stopPropagation();
-    e.stopImmediatePropagation();
-
-    var target = e.target;
-    if (target && target !== document.body && target !== document.documentElement) {
-      selectElement(target);
-    }
-  }
-
-  function suppressEvent(e) {
-    if (isPickerOwned(e.target)) return;
-    e.preventDefault();
+  /* ── Event Interception (capture phase, on window = first to run) ───────── */
+  // Touch / pointer / mouse events are hidden from the page but NOT cancelled, so scrolling works.
+  function swallow(e) {
     e.stopPropagation();
     e.stopImmediatePropagation();
   }
 
-  // Register all pointer/touch/mouse events on CAPTURE PHASE
-  var eventOptions = { capture: true, passive: false };
+  // A tap ends in a click: that is what selects the element and stops links from opening.
+  function onClick(e) {
+    e.preventDefault();
+    swallow(e);
+    var t = e.target;
+    if (t && t.nodeType === 1 && !isRoot(t) && t !== highlight) selectElement(t);
+  }
 
-  window.addEventListener('click', trapAndSelect, eventOptions);
-  window.addEventListener('mousedown', suppressEvent, eventOptions);
-  window.addEventListener('mouseup', suppressEvent, eventOptions);
-  window.addEventListener('touchstart', suppressEvent, eventOptions);
-  window.addEventListener('touchend', trapAndSelect, eventOptions);
-  window.addEventListener('pointerdown', suppressEvent, eventOptions);
-  window.addEventListener('pointerup', trapAndSelect, eventOptions);
+  function onContextMenu(e) {
+    e.preventDefault();
+    swallow(e);
+  }
+
+  var passiveCapture = { capture: true, passive: true };
+  var activeCapture = { capture: true, passive: false };
+  var swallowed = ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'auxclick'];
+
+  swallowed.forEach(function (name) {
+    window.addEventListener(name, swallow, passiveCapture);
+  });
+  window.addEventListener('click', onClick, activeCapture);
+  window.addEventListener('contextmenu', onContextMenu, activeCapture);
+
+  function onScrollOrResize() {
+    if (state.selected) updateHighlight(state.selected);
+  }
+  // Capture = also catches scrolling inside inner containers (single-page sites such as YouTube).
+  window.addEventListener('scroll', onScrollOrResize, passiveCapture);
+  window.addEventListener('resize', onScrollOrResize);
 
   /* ── Confirm / Cancel ───────────────────────────────────────────────────── */
   function confirmBlock() {
-    if (!state.selected) return;
-    var selector = generateSelector(state.selected);
+    if (!active || !state.selected) return;
+    var selector = state.selector;
     if (!selector) { cancel(); return; }
     var target = state.selected;
     var domain = window.location.hostname || '';
@@ -355,11 +247,12 @@
         window.blockadsPickerProxy.onPickerCompleted(selector, domain);
       }
     } catch (e) {
-      console.error('[BlockAds] onPickerCompleted error', e);
+      console.error('[Saaf] onPickerCompleted error', e);
     }
   }
 
   function cancel() {
+    if (!active) return;
     cleanup();
     try {
       if (window.blockadsPickerProxy && window.blockadsPickerProxy.onPickerDismissed) {
@@ -370,38 +263,32 @@
 
   /* ── Cleanup ─────────────────────────────────────────────────────────────── */
   function cleanup() {
+    active = false;
     window.__blockadsPickerActive__ = false;
 
-    window.removeEventListener('click', trapAndSelect, eventOptions);
-    window.removeEventListener('mousedown', suppressEvent, eventOptions);
-    window.removeEventListener('mouseup', suppressEvent, eventOptions);
-    window.removeEventListener('touchstart', suppressEvent, eventOptions);
-    window.removeEventListener('touchend', trapAndSelect, eventOptions);
-    window.removeEventListener('pointerdown', suppressEvent, eventOptions);
-    window.removeEventListener('pointerup', trapAndSelect, eventOptions);
+    swallowed.forEach(function (name) {
+      window.removeEventListener(name, swallow, passiveCapture);
+    });
+    window.removeEventListener('click', onClick, activeCapture);
+    window.removeEventListener('contextmenu', onContextMenu, activeCapture);
+    window.removeEventListener('scroll', onScrollOrResize, passiveCapture);
+    window.removeEventListener('resize', onScrollOrResize);
 
     if (highlight && highlight.parentNode) highlight.parentNode.removeChild(highlight);
-    if (toolbar && toolbar.parentNode) toolbar.parentNode.removeChild(toolbar);
     highlight = null;
-    toolbar = null;
-    selectorLabel = null;
-    hintText = null;
     state.selected = null;
+    state.selector = '';
     state.history = [];
   }
 
-  // Handle scroll & resize to update highlight position
-  window.addEventListener('scroll', function () {
-    if (state.selected) updateHighlight(state.selected);
-  }, { passive: true });
-  window.addEventListener('resize', function () {
-    fitToolbarToScreen();
-    if (state.selected) updateHighlight(state.selected);
-  });
-
-  // Initialize toolbar at the bottom immediately upon injection
-  ensureToolbar();
-  updateToolbarState();
-
+  window.__blockadsPicker__ = {
+    wider: goParent,
+    narrower: goChild,
+    hide: confirmBlock,
+    cancel: cancel,
+  };
   window.__blockadsPickerCancel__ = cancel;
+
+  // Tell the app the picker is ready (nothing selected yet).
+  notifySelection();
 })();
