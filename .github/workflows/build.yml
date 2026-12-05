@@ -41,25 +41,38 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # One .txt with ALL the code (every line numbered), to read or review the whole project.
-      # It is only attached to this run (Actions > open the run > Artifacts > Saaf-code-txt) and
-      # never goes into the release. It runs before the build, so you get it even when the build
+      # ALL the code in .txt files (every line numbered, pictures as base64 text), to read or review
+      # the whole project. It is cut into 2 parts of about 10 MB each. They are only attached to this
+      # run (Actions > open the run > Artifacts > Saaf-code-part1 and Saaf-code-part2) and never go
+      # into the release. This runs before the build, so you get the files even when the build
       # fails, and a problem here can never stop the APK build.
-      # DUMP_INCLUDE_KEYSTORE=1 also puts the signing key (app/debug-signing.p12) into the .txt.
-      # Set it to "0" when the file may go to someone you do not fully trust.
-      - name: Make code .txt
+      # DUMP_INCLUDE_KEYSTORE=1 also puts the signing key (app/debug-signing.p12) into the files:
+      # set it to "0" when they may go to someone you do not fully trust.
+      # DUMP_PARTS: 2 = two files of about 10 MB, 3 = three files of about 6.7 MB, 1 = one file.
+      - name: Make code .txt (2 parts)
         continue-on-error: true
         env:
           DUMP_INCLUDE_KEYSTORE: "1"
+          DUMP_PARTS: "2"
         run: bash scripts/make_code_dump.sh code-dump/Saaf-code.txt
 
-      - name: Upload code .txt
+      - name: Upload code part 1
         if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: Saaf-code-txt
-          path: code-dump/Saaf-code.txt
+          name: Saaf-code-part1
+          path: code-dump/Saaf-code-part1.txt
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload code part 2
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Saaf-code-part2
+          path: code-dump/Saaf-code-part2.txt
           retention-days: 7
           if-no-files-found: ignore
 

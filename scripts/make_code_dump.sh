@@ -14,6 +14,9 @@
 #     With that switch they are put in as base64 like any binary file; the file then says so at
 #     the top. Only do that when the .txt goes to someone you trust.
 #   - a single file bigger than MAX_FILE_BYTES (2 MB)
+# DUMP_PARTS=2 (or 3, ...) cuts the dump into that many files of about the same size, always between
+# two files (never in the middle of one): Saaf-code-part1.txt, Saaf-code-part2.txt, ...
+# Together the parts are exactly the whole dump; the script checks that.
 # At the end of the run the script checks that the numbers add up and prints the result.
 set -uo pipefail
 
@@ -133,9 +136,54 @@ fi
   cat "$work/body_tr"
   echo "##### BINARY FILES (base64) #####"
   cat "$work/body_bin"
-} > "$OUT"
+} > "$work/full.txt"
 
 (( keystore_in == 1 )) && echo "NOTE: the signing key (keystore) is inside this file."
-echo "wrote $OUT: $count text + $bin_count binary files, $(wc -c < "$OUT" | tr -d ' ') bytes"
+
+parts="${DUMP_PARTS:-1}"
+if ! [[ "$parts" =~ ^[0-9]+$ ]] || (( parts < 1 )); then parts=1; fi
+
+if (( parts == 1 )); then
+  cp "$work/full.txt" "$OUT"
+  echo "wrote $OUT: $count text + $bin_count binary files, $(wc -c < "$OUT" | tr -d ' ') bytes"
+else
+  base="${OUT%.txt}"
+  total_bytes=$(wc -c < "$work/full.txt" | tr -d ' ')
+  total_rows=$(wc -l < "$work/full.txt" | tr -d ' ')
+  # Lines where a new part may start: the start of a file block (or the "#####" heading just before it)
+  # that lies past the next 1/N of the size.
+  cuts=$(LC_ALL=C awk -v n="$parts" -v total="$total_bytes" '
+    BEGIN { target = total / n; k = 1; off = 0; prev = "" }
+    {
+      if ($0 ~ /^===== (BINARY )?FILE: / && k < n && off >= k * target) {
+        print (prev ~ /^##### /) ? NR - 1 : NR
+        k = int(off / target) + 1
+      }
+      off += length($0) + 1
+      prev = $0
+    }' "$work/full.txt")
+  starts=(1 $cuts)
+  nparts=${#starts[@]}
+  part_files=()
+  for ((i = 0; i < nparts; i++)); do
+    first=${starts[$i]}
+    if (( i + 1 < nparts )); then last=$(( ${starts[$((i + 1))]} - 1 )); else last=$total_rows; fi
+    file="${base}-part$((i + 1)).txt"
+    {
+      echo "##### PART $((i + 1)) of $nparts - $(basename "$file") #####"
+      echo "All parts one after the other are the whole dump; they are cut only between two files. File list and check: top of part 1."
+      echo
+      sed -n "${first},${last}p" "$work/full.txt"
+    } > "$file"
+    part_files+=("$file")
+  done
+  # The parts, without their 3 heading lines, must be exactly the whole dump.
+  for f in "${part_files[@]}"; do tail -n +4 "$f"; done | cmp -s - "$work/full.txt" \
+    || check="PROBLEM - the parts do not add up to the whole dump"
+  for f in "${part_files[@]}"; do
+    echo "wrote $f: $(wc -c < "$f" | tr -d ' ') bytes"
+  done
+  echo "$count text + $bin_count binary files in $nparts parts"
+fi
 echo "check: $check"
 case "$check" in PROBLEM*) exit 1 ;; esac
