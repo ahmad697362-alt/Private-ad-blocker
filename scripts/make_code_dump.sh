@@ -8,8 +8,11 @@
 # To get a binary file back: copy the lines between its two markers into a file and run
 #   base64 -d that-file > original-name
 # Not included (and listed under LEFT OUT, so nothing disappears silently):
-#   - files that may hold a secret (keystores like debug-signing.p12, key.properties,
-#     local.properties, .env, google-services.json, ...) - never put a signing key in a text file
+#   - files that may hold a secret (key.properties, local.properties, .env, google-services.json,
+#     .pem/.key, ...)
+#   - keystores (.p12 .jks .keystore .pfx = the signing key), unless DUMP_INCLUDE_KEYSTORE=1.
+#     With that switch they are put in as base64 like any binary file; the file then says so at
+#     the top. Only do that when the .txt goes to someone you trust.
 #   - a single file bigger than MAX_FILE_BYTES (2 MB)
 # At the end of the run the script checks that the numbers add up and prints the result.
 set -uo pipefail
@@ -19,7 +22,11 @@ OUT="${1:-code-dump/Saaf-code.txt}"
 MAX_FILE_BYTES="${MAX_FILE_BYTES:-2000000}"
 mkdir -p "$(dirname "$OUT")"
 
-secret_name='(^|/)(key|keystore|local|secrets?|credentials?)\.properties$|\.(p12|jks|keystore|pem|pfx|key)$|(^|/)google-services\.json$|(^|/)\.env'
+if [[ "${DUMP_INCLUDE_KEYSTORE:-0}" == "1" ]]; then
+  secret_name='(^|/)(key|keystore|local|secrets?|credentials?)\.properties$|\.(pem|key)$|(^|/)google-services\.json$|(^|/)\.env'
+else
+  secret_name='(^|/)(key|keystore|local|secrets?|credentials?)\.properties$|\.(p12|jks|keystore|pem|pfx|key)$|(^|/)google-services\.json$|(^|/)\.env'
+fi
 translation_path='/values-[a-z]{2,3}(-r[A-Za-z]{2,3})?/'
 
 list_files() {
@@ -38,6 +45,7 @@ trap 'rm -rf "$work"' EXIT
 : > "$work/toc_main"; : > "$work/toc_tr"; : > "$work/body_main"; : > "$work/body_tr"; : > "$work/left_out"
 : > "$work/bin_list"; : > "$work/toc_bin"; : > "$work/body_bin"
 bin_count=0
+keystore_in=0
 count=0
 total_lines=0
 
@@ -73,6 +81,7 @@ while IFS= read -r -d '' f; do
   size=$(wc -c < "$f" | tr -d ' ')
   sha=$(sha256sum "$f" | cut -d' ' -f1)
   printf '%8d bytes  %s\n' "$size" "$f" >> "$work/toc_bin"
+  if [[ "$f" =~ \.(p12|jks|keystore|pfx)$ ]]; then keystore_in=1; fi
   {
     echo "===== BINARY FILE: $f  ($size bytes, sha256 $sha) ====="
     base64 -w 76 "$f"
@@ -100,6 +109,9 @@ fi
   echo "made:   $(date -u '+%Y-%m-%d %H:%M UTC')"
   echo "files:  $count text + $bin_count binary"
   echo "check:  $check"
+  if (( keystore_in == 1 )); then
+    echo "WARNING: this file contains the app SIGNING KEY (keystore). Give it only to someone you trust."
+  fi
   echo "Every text file starts with '===== FILE: <path>'; every line has its number before the '|'. Nothing is cut."
   echo "Order: code and config, then the translated UI texts (values-xx), then the binary files."
   echo "Binary files (pictures, jars) are base64 text between '===== BINARY FILE' and '===== END BINARY FILE'."
@@ -112,7 +124,7 @@ fi
   echo "----- binary files (base64 at the end) -----"
   cat "$work/toc_bin"
   echo
-  echo "##### LEFT OUT (secrets, never put in a text file) #####"
+  echo "##### LEFT OUT (secrets) #####"
   if [[ -s "$work/left_out" ]]; then cat "$work/left_out"; else echo "(nothing)"; fi
   echo
   echo "##### CODE AND CONFIG #####"
@@ -123,6 +135,7 @@ fi
   cat "$work/body_bin"
 } > "$OUT"
 
+(( keystore_in == 1 )) && echo "NOTE: the signing key (keystore) is inside this file."
 echo "wrote $OUT: $count text + $bin_count binary files, $(wc -c < "$OUT" | tr -d ' ') bytes"
 echo "check: $check"
 case "$check" in PROBLEM*) exit 1 ;; esac

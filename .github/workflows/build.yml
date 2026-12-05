@@ -45,8 +45,12 @@ jobs:
       # It is only attached to this run (Actions > open the run > Artifacts > Saaf-code-txt) and
       # never goes into the release. It runs before the build, so you get it even when the build
       # fails, and a problem here can never stop the APK build.
+      # DUMP_INCLUDE_KEYSTORE=1 also puts the signing key (app/debug-signing.p12) into the .txt.
+      # Set it to "0" when the file may go to someone you do not fully trust.
       - name: Make code .txt
         continue-on-error: true
+        env:
+          DUMP_INCLUDE_KEYSTORE: "1"
         run: bash scripts/make_code_dump.sh code-dump/Saaf-code.txt
 
       - name: Upload code .txt
