@@ -1,0 +1,63 @@
+# BlockAds Codebase Audit Report
+
+## 1. File Line Count Violations (> 500 lines)
+Found **22** files exceeding 500 lines:
+
+| File | Lines | Severity |
+| :--- | :--- | :--- |
+| `app/src/main/java/app/pwhs/blockads/ui/HomeApp.kt` | **728** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/data/repository/FilterListRepository.kt` | **670** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/service/RootProxyService.kt` | **643** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/ui/filter/detail/FilterDetailScreen.kt` | **601** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/ui/filter/FilterSetupScreen.kt` | **595** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/ui/tailscale/TailscaleViewModel.kt` | **593** | 🟡 WARNING |
+| `tunnel/engine_mitm.go` | **584** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/ui/domainrules/DomainRulesViewModel.kt` | **549** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/ui/logs/component/DomainDetailBottomSheet.kt` | **542** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/ui/home/HomeViewModel.kt` | **538** | 🟡 WARNING |
+| `tunnel/fulltunnel.go` | **537** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/service/TunnelRuleLoader.kt` | **528** | 🟡 WARNING |
+| `tunnel/internal/tailscale/manager.go` | **525** | 🟡 WARNING |
+| `app/src/github/java/app/pwhs/blockads/update/PanelUpdateController.kt` | **522** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/ui/home/component/HomeEditableStatsList.kt` | **519** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/ui/browser/BrowserScreen.kt` | **510** | 🟡 WARNING |
+| `tunnel/engine.go` | **509** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/ui/firewall/component/FirewallConfigSheet.kt` | **508** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/ui/proxyvpn/ProxyVpnViewModel.kt` | **507** | 🟡 WARNING |
+| `blockadstv/src/main/java/app/pwhs/blockadstv/service/TvVpnService.kt` | **503** | 🟡 WARNING |
+| `tunnel/internal/mitm/modules.go` | **502** | 🟡 WARNING |
+| `app/src/main/java/app/pwhs/blockads/ui/proxyvpn/component/ManageSubscriptionsBottomSheet.kt` | **501** | 🟡 WARNING |
+
+## 2. MVI Architecture & Contract Compliance
+Found **12** UI modules missing dedicated contracts:
+
+| Screen Module | Issue | Details |
+| :--- | :--- | :--- |
+| `app/src/main/java/app/pwhs/blockads/ui/about` | ⚠️ Missing Contract | Has Screen: True, Has VM: False |
+| `app/src/main/java/app/pwhs/blockads/ui/appearance` | ⚠️ Missing Contract | Has Screen: True, Has VM: True |
+| `app/src/main/java/app/pwhs/blockads/ui/appmanagement` | ⚠️ Missing Contract | Has Screen: True, Has VM: True |
+| `app/src/main/java/app/pwhs/blockads/ui/data` | ⚠️ Missing Contract | Has Screen: True, Has VM: False |
+| `app/src/main/java/app/pwhs/blockads/ui/domainrules` | ⚠️ Missing Contract | Has Screen: True, Has VM: True |
+| `app/src/main/java/app/pwhs/blockads/ui/home` | ⚠️ Missing Contract | Has Screen: True, Has VM: True |
+| `app/src/main/java/app/pwhs/blockads/ui/logs` | ⚠️ Missing Contract | Has Screen: True, Has VM: True |
+| `app/src/main/java/app/pwhs/blockads/ui/onboarding` | ⚠️ Missing Contract | Has Screen: True, Has VM: True |
+| `app/src/main/java/app/pwhs/blockads/ui/splash` | ⚠️ Missing Contract | Has Screen: True, Has VM: True |
+| `app/src/main/java/app/pwhs/blockads/ui/statistics` | ⚠️ Missing Contract | Has Screen: True, Has VM: True |
+| `app/src/main/java/app/pwhs/blockads/ui/trustednetworks` | ⚠️ Missing Contract | Has Screen: True, Has VM: True |
+| `app/src/main/java/app/pwhs/blockads/ui/wireguard` | ⚠️ Missing Contract | Has Screen: True, Has VM: True |
+
+## 3. Go Tunnel & Gomobile Safety
+✅ Exported Go functions conform to gomobile compatibility guidelines.
+
+## 4. Verbose Comments & Dead Code Check
+Found **4** large comment blocks to review/clean up:
+
+- `app/src/main/java/app/pwhs/blockads/service/GoTunnelAdapter.kt` (Line 300): 10 consecutive comment lines (`// Engine selection:...`)
+- `app/src/main/java/app/pwhs/blockads/service/IptablesManager.kt` (Line 96): 6 consecutive comment lines (`// ═════════════════════════════════════════════════════════...`)
+- `app/src/main/java/app/pwhs/blockads/service/RootProxyService.kt` (Line 260): 6 consecutive comment lines (`// Start the background /proc/net/udp snapshotter. The...`)
+- `app/src/main/java/app/pwhs/blockads/service/RootProxyService.kt` (Line 375): 8 consecutive comment lines (`// TODO: Check Go engine health...`)
+
+## 5. Prioritized Refactoring Recommendations
+1. **Priority 1 (God-Class Decomposition)**: Refactor `app/src/main/java/app/pwhs/blockads/ui/HomeApp.kt` (728 lines) into focused delegates/services.
+2. **Priority 2 (MVI Standardization)**: Extract `*Contract.kt` for UI screens currently missing dedicated contract files.
+3. **Priority 3 (Component Reuse)**: Consolidate repeated UI cards, preference items, and dialogs into `ui/components/`.
